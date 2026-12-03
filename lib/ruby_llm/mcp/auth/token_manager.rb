@@ -68,7 +68,7 @@ module RubyLLM
 
           logger.debug("Refreshing access token")
 
-          params = build_refresh_params(client_info, token, server_url)
+          params = build_refresh_params(server_metadata, client_info, token, server_url)
           response = post_token_refresh(server_metadata, params, client_info)
 
           # Return nil on error responses
@@ -113,17 +113,41 @@ module RubyLLM
         end
 
         # Build parameters for token refresh
+        # @param server_metadata [ServerMetadata] server metadata
         # @param client_info [ClientInfo] client info
         # @param token [Token] current token
         # @param server_url [String] MCP server URL
         # @return [Hash] refresh parameters
-        def build_refresh_params(client_info, token, server_url)
-          {
+        def build_refresh_params(server_metadata, client_info, token, server_url)
+          params = {
             grant_type: "refresh_token",
             refresh_token: token.refresh_token,
-            client_id: client_info.client_id,
-            resource: server_url
+            client_id: client_info.client_id
           }
+
+          if entra_v2_scope_refresh?(server_metadata, token)
+            params[:scope] = token.scope
+          else
+            params[:resource] = server_url
+          end
+
+          params
+        end
+
+        def entra_v2_scope_refresh?(server_metadata, token)
+          return false if token.scope.to_s.strip.empty?
+
+          issuer = URI.parse(server_metadata.issuer)
+          token_endpoint = URI.parse(server_metadata.token_endpoint)
+
+          issuer.scheme == "https" &&
+            token_endpoint.scheme == "https" &&
+            issuer.host&.casecmp?(token_endpoint.host) &&
+            issuer.port == token_endpoint.port &&
+            issuer.path.end_with?("/v2.0") &&
+            token_endpoint.path.end_with?("/oauth2/v2.0/token")
+        rescue URI::InvalidURIError, TypeError
+          false
         end
 
         # Apply client authentication per RFC 6749 §2.3
