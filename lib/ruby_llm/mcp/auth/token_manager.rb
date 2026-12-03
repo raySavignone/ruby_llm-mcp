@@ -80,7 +80,7 @@ module RubyLLM
             return nil
           end
 
-          parse_refresh_response(response, token)
+          parse_refresh_response(response, token, requested_scope: params[:scope])
         rescue Errors::TransportError => e
           logger.warn(e.message)
           nil
@@ -280,8 +280,9 @@ module RubyLLM
         # Parse refresh response, preserving old refresh token if not provided
         # @param response [HTTPX::Response] HTTP response
         # @param old_token [Token] previous token
+        # @param requested_scope [String, nil] scope sent with the refresh request
         # @return [Token] new token
-        def parse_refresh_response(response, old_token)
+        def parse_refresh_response(response, old_token, requested_scope: nil)
           data = JSON.parse(response.body.to_s)
           raise_oauth_error!("Token refresh", extract_oauth_error(data), response.status)
 
@@ -297,7 +298,7 @@ module RubyLLM
             access_token: access_token,
             token_type: data["token_type"] || "Bearer",
             expires_in: data["expires_in"],
-            scope: data["scope"],
+            scope: data["scope"] || requested_scope,
             refresh_token: data["refresh_token"] || old_token.refresh_token
           )
         end
